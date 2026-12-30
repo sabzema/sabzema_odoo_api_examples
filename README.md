@@ -1,13 +1,15 @@
 # Sabzema Odoo API Examples
 
-A collection of Python scripts to interact with Odoo via JSON‑RPC API, designed for bulk data operations.
+A collection of Python scripts to interact with **Odoo 20** via its JSON‑2 API, designed for bulk data operations.
+For Odoo 18, use the [`18.0`](https://github.com/sabzema/sabzema_odoo_api_examples/tree/18.0) branch.
+
 This project is **dockerized** for easy setup and also works natively without Docker.
 
 ## Prerequisites
 
 - **Python 3.11** (if running without Docker)
 - **Docker** (if using Docker)
-- Access to an Odoo instance (URL, database name, credentials)
+- Access to an Odoo 20 instance (URL, database name, API key)
 
 ## Configuration
 
@@ -23,8 +25,7 @@ cp env_example .env
 ```
 ODOO_URL=https://your-odoo-instance.com
 DB=your_database
-USERNAME=your_username
-PASSWORD=your_password
+API_KEY=your_api_key
 TOTAL_RECORDS=3000000
 BATCH_SIZE=1000
 THREADS=30
@@ -34,8 +35,7 @@ CSV_FILE=inserted_partners.csv
 
 - ODOO_URL – Base URL of your Odoo server.
 - DB – Odoo Database name.
-- USERNAME – Odoo user login email.
-- PASSWORD – Odoo user password.
+- API_KEY – Odoo API key. Create it from your user preferences in Odoo with **Create API Key** (not the read-only one).
 - TOTAL_RECORDS – Number of records to insert (default 3 000 000).
 - BATCH_SIZE – Number of records per batch (default 1000).
 - THREADS – Number of concurrent threads (default 30).
@@ -102,7 +102,7 @@ docker run --network odoo_network --rm -v $(pwd):/app sabzema-python-runner pyth
 | Script | Description |
 |--------|-------------|
 | `bulk_insert_contacts.py` | Bulk insert contacts (`res.partner`) using multiple threads. |
-| `single_insert_contact.py` | Minimal example – inserts a single contact to demonstrate basic Odoo JSON‑RPC calls. |
+| `single_insert_contact.py` | Minimal example – inserts a single contact to demonstrate basic Odoo JSON‑2 calls. |
 
 ## Project Structure
 
@@ -156,5 +156,4 @@ This project is licensed under the MIT License.
 Created by [Sabzema](https://sabzema.com) – feel free to reach out via GitHub Issues for questions or suggestions.
 
 # References
-- [Odoo JSON-RPC Document](https://www.odoo.com/documentation/19.0/developer/reference/external_api.html)
-- JSON-RPC implementation follows the [JSON-RPC 2.0 Specification](https://www.jsonrpc.org/specification).
+- [Odoo External JSON-2 API](https://www.odoo.com/documentation/20.0/developer/reference/external_api.html)

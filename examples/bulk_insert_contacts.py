@@ -21,14 +21,19 @@ load_dotenv()
 # ---------------------------
 ODOO_URL = os.getenv("ODOO_URL")
 DB = os.getenv("DB")
-USERNAME = os.getenv("USERNAME")
-PASSWORD = os.getenv("PASSWORD")
+API_KEY = os.getenv("API_KEY")
 
 TOTAL_RECORDS = int(os.getenv("TOTAL_RECORDS", "100000"))
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "1000"))
 THREADS = int(os.getenv("THREADS", "30"))
 CSV_FILE = os.getenv("CSV_FILE", "inserted_partners.csv")
 ENABLE_CSV = os.getenv("ENABLE_CSV", "false").lower() in ("1", "true", "yes")
+
+missing = [var for var in ["ODOO_URL", "DB", "API_KEY"] if not os.getenv(var)]
+if missing:
+    print(f"Error: Missing required environment variables: {', '.join(missing)}")
+    print("Please set them in your environment or in a .env file.")
+    exit(1)
 
 fake = Faker("fa_IR")
 lock = Lock()            # console + counters
@@ -40,39 +45,25 @@ csv_lock = Lock()        # csv writes
 if ENABLE_CSV and not os.path.exists(CSV_FILE):
     with open(CSV_FILE, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["id", "name", "email", "phone", "company_type"])
+        writer.writerow(["id", "name", "email", "phone"])
 
 # ---------------------------
-# JSON-RPC HELPER
+# JSON-2 API HELPERS
 # ---------------------------
-def json_rpc_call(session, endpoint, method, params):
-    payload = {
-        "jsonrpc": "2.0",
-        "method": method,
-        "params": params,
-        "id": 1,
-    }
-    try:
-        resp = session.post(f"{ODOO_URL}{endpoint}", json=payload)
-        resp.raise_for_status()
-        result = resp.json()
-        if "error" in result:
-            raise Exception(f"JSON-RPC error: {result['error']}")
-        return result["result"]
-    except Exception as e:
-        raise Exception(f"Request to {endpoint} failed: {e}")
-
-# ---------------------------
-# AUTHENTICATION
-# ---------------------------
-def authenticate():
+def new_session():
     session = requests.Session()
-    json_rpc_call(session, "/web/session/authenticate", "call", {
-        "db": DB,
-        "login": USERNAME,
-        "password": PASSWORD,
+    session.headers.update({
+        "Authorization": f"Bearer {API_KEY}",
+        "X-Odoo-Database": DB,
     })
     return session
+
+def json2_call(session, model, method, **params):
+    """POST /json/2/<model>/<method> with named arguments as the JSON body."""
+    resp = session.post(f"{ODOO_URL}/json/2/{model}/{method}", json=params)
+    if not resp.ok:
+        raise Exception(f"{model}.{method} failed: HTTP {resp.status_code}: {resp.text[:500]}")
+    return resp.json()
 
 # ---------------------------
 # TIME FORMATTING FUNCTION
@@ -91,7 +82,6 @@ def generate_contact(i=None):
         "name": fake.name(),
         "email": fake.email(),
         "phone": fake.phone_number(),
-        "company_type": "person",
     }
 
 # ---------------------------
@@ -114,7 +104,6 @@ def append_to_csv(ids, batch):
             data.get("name"),
             data.get("email"),
             data.get("phone"),
-            data.get("company_type"),
         ])
 
     with csv_lock:
@@ -129,24 +118,18 @@ def insert_batch(batch, batch_index):
     global total_inserted, batch_count
     start = time.perf_counter()
 
-    session = authenticate()
+    session = new_session()
     try:
-        created_ids = json_rpc_call(session, "/web/dataset/call_kw", "call", {
-            "model": "res.partner",
-            "method": "create",
-            "args": [batch],
-            "kwargs": {
-                "context": {
-                    "tracking_disable": True,
-                    "mail_create_nolog": True,
-                    "mail_create_nosubscribe": True,
-                    "no_reset_password": True,
-                }
-            }
-        })
-
-        if isinstance(created_ids, int):
-            created_ids = [created_ids]
+        created_ids = json2_call(
+            session, "res.partner", "create",
+            vals_list=batch,
+            context={
+                "tracking_disable": True,
+                "mail_create_nolog": True,
+                "mail_create_nosubscribe": True,
+                "no_reset_password": True,
+            },
+        )
 
         append_to_csv(created_ids, batch)
 

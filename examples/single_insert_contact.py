@@ -14,59 +14,44 @@ load_dotenv()
 # Required configuration – must be set in environment or .env
 ODOO_URL = os.getenv("ODOO_URL")
 DB = os.getenv("DB")
-USERNAME = os.getenv("USERNAME")
-PASSWORD = os.getenv("PASSWORD")
+API_KEY = os.getenv("API_KEY")
 
 # Check that all required variables are present
-missing = [var for var in ["ODOO_URL", "DB", "USERNAME", "PASSWORD"] if not os.getenv(var)]
+missing = [var for var in ["ODOO_URL", "DB", "API_KEY"] if not os.getenv(var)]
 if missing:
     print(f"Error: Missing required environment variables: {', '.join(missing)}")
     print("Please set them in your environment or in a .env file.")
     exit(1)
 
-def json_rpc(session, endpoint, method, params):
-    """Helper for JSON‑RPC calls with error checking."""
-    payload = {
-        "jsonrpc": "2.0",
-        "method": method,
-        "params": params,
-        "id": 1
-    }
-    resp = session.post(f"{ODOO_URL}{endpoint}", json=payload)
-    resp.raise_for_status()
-    result = resp.json()
-    if "error" in result:
-        raise Exception(f"JSON‑RPC error: {result['error']}")
-    return result["result"]
+def json2_call(session, model, method, **params):
+    """POST /json/2/<model>/<method> with named arguments as the JSON body."""
+    resp = session.post(f"{ODOO_URL}/json/2/{model}/{method}", json=params)
+    if not resp.ok:
+        raise Exception(f"HTTP {resp.status_code}: {resp.text[:500]}")
+    return resp.json()
 
-# Authenticate
+# The API key is sent with every request, so there is no login step
 session = requests.Session()
-try:
-    json_rpc(session, "/web/session/authenticate", "call", {
-        "db": DB,
-        "login": USERNAME,
-        "password": PASSWORD,
-    })
-    print("Authentication successful.")
-except Exception as e:
-    print(f"Authentication failed: {e}")
-    exit(1)
+session.headers.update({
+    "Authorization": f"Bearer {API_KEY}",
+    "X-Odoo-Database": DB,
+})
 
 # Create one contact
 contact = {
     "name": "Test Contact",
     "email": "test@example.com",
     "phone": "+123456789",
-    "company_type": "person"
 }
 
 try:
-    partner_id = json_rpc(session, "/web/dataset/call_kw", "call", {
-        "model": "res.partner",
-        "method": "create",
-        "args": [contact],
-        "kwargs": {"context": {"tracking_disable": True}}
-    })
+    # create() always returns a list of IDs in JSON-2
+    [partner_id] = json2_call(
+        session, "res.partner", "create",
+        vals_list=[contact],
+        context={"tracking_disable": True},
+    )
     print(f"Contact created successfully! Partner ID: {partner_id}")
 except Exception as e:
     print(f"Create failed: {e}")
+    exit(1)
